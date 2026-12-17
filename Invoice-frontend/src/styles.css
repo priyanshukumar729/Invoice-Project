@@ -57,6 +57,7 @@ body {
 .po-delete-form label { display: grid; gap: 6px; font-weight: 600; }
 .po-delete-form input { padding: 9px 10px; border: 1px solid var(--border); border-radius: 6px; font: inherit; }
 .po-delete-form input { width: min(360px, 55vw); }
+.po-delete-form textarea { width: min(520px, 75vw); padding: 9px 10px; border: 1px solid var(--border); border-radius: 6px; font: inherit; resize: vertical; }
 .btn-danger { background: #c62828; border-color: #c62828; color: #fff; }
 .btn-danger:hover:not(:disabled) { background: #a61f1f; }
 .btn-danger:disabled { cursor: not-allowed; opacity: 0.6; }
@@ -157,6 +158,19 @@ body {
 .banner {
   margin-top: 10px; padding: 8px 12px; border-radius: 7px; font-size: 13px; font-weight: 500;
   background: var(--warning-bg); border: 1px solid #fcd34d; color: #92400e;
+}
+.duplicate-po-banner {
+  display: flex; flex-direction: column; gap: 4px; margin-top: 10px; padding: 12px 14px;
+  border: 2px solid #dc2626; border-radius: 8px; background: #fef2f2; color: #991b1b;
+}
+.duplicate-po-banner strong { font-size: 16px; }
+.duplicate-po-banner span { font-size: 13px; }
+.duplicate-po-badge { color: #b91c1c; font-weight: 800; font-size: 14px; }
+.duplicate-po-inline { margin-top: 7px; color: #991b1b; font-size: 12px; font-weight: 700; }
+.duplicate-row-label {
+  display: inline-flex; align-items: center; padding: 6px 10px; border-radius: 6px;
+  background: #fef2f2; border: 2px solid #dc2626; color: #991b1b;
+  font-size: 14px; font-weight: 900; white-space: nowrap;
 }
 
 .split-grid {

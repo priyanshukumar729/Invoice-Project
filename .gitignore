@@ -11,17 +11,17 @@ env/
 !.env.example
 
 # Node / Vite
-frontend/node_modules/
-frontend/dist/
-frontend/.vite/
+Invoice-frontend/node_modules/
+Invoice-frontend/dist/
+Invoice-frontend/.vite/
 npm-debug.log*
 
 # Application data and customer documents
-data/uploads/
-data/alb_pdfs/
-data/alb_tracker.xlsx
-data/*.sqlite3
-data/*.sqlite3-*
+Invoice-database/uploads/
+Invoice-database/alb_pdfs/
+Invoice-database/alb_tracker.xlsx
+Invoice-database/*.sqlite3
+Invoice-database/*.sqlite3-*
 *.pdf
 *.xlsx
 *.xls

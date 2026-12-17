@@ -32,6 +32,7 @@ export default function App() {
   const [quickRecords, setQuickRecords] = useState([]);
   const [lookupWarnings, setLookupWarnings] = useState([]);
   const [pdfUploadStatus, setPdfUploadStatus] = useState("");
+  const [duplicatePo, setDuplicatePo] = useState(null);
 
   const [extracted, setExtracted] = useState(null);
   const [excelRecord, setExcelRecord] = useState(null);
@@ -115,6 +116,7 @@ export default function App() {
   }, [extracted, excelRecord, corrigoCtx, confirmations, repairCategoryOverride, agentName]);
 
   const applyLookupResponse = (data) => {
+    setDuplicatePo(data.duplicate_po ? { ...data.duplicate_po, po_number: data.po_number } : null);
     const draft = data.saved_draft || {};
     setExcelRecord(draft.excel_record || data.excel_record);
     setExtracted(draft.extracted || data.extracted);
@@ -196,13 +198,8 @@ export default function App() {
     }
     if (lastData?.po_number) {
       setPoSearch(lastData.po_number);
-      try {
-        const data = await fetchJson(`/api/lookup?po_number=${encodeURIComponent(lastData.po_number)}`);
-        applyLookupResponse(data);
-      } catch (err) {
-        applyLookupResponse(lastData);
-        warnings.push(err.message);
-      }
+      // Keep the freshly uploaded PDF's extracted data; PO lookup can select an older invoice draft.
+      applyLookupResponse(lastData);
     } else if (lastData) {
       applyLookupResponse(lastData);
     }
@@ -318,6 +315,7 @@ export default function App() {
             showPdf={showPdf}
             onTogglePdf={() => setShowPdf((v) => !v)}
             lookupWarnings={lookupWarnings}
+            duplicatePo={duplicatePo}
           />
 
           {extracted && (
@@ -335,6 +333,7 @@ export default function App() {
                 <CorrigoInvoiceModal
                   extracted={extracted}
                   excelRecord={excelRecord}
+                  duplicatePo={duplicatePo}
                   validation={validation}
                   poSearch={poSearch}
                   repairCategoryOverride={repairCategoryOverride}

@@ -8,8 +8,8 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any, Iterator
 
-ROOT_DIR = Path(__file__).resolve().parent.parent
-DB_PATH = ROOT_DIR / "data" / "invoice_history.sqlite3"
+ROOT_DIR = Path(__file__).resolve().parents[2]
+DB_PATH = ROOT_DIR / "Invoice-database" / "invoice_history.sqlite3"
 
 
 def connect() -> sqlite3.Connection:
@@ -106,6 +106,30 @@ def list_invoices() -> list[dict[str, Any]]:
         )]
 
 
+def find_prior_po_invoice(po_number: str, exclude_pdf_id: str = "") -> dict[str, Any] | None:
+    po = po_number.strip()
+    if not po:
+        return None
+    with _transaction() as db:
+        row = db.execute(
+            "SELECT pdf_id, pdf_filename, updated_at FROM invoices WHERE trim(po_number) = ? COLLATE NOCASE AND pdf_id <> ? ORDER BY updated_at ASC LIMIT 1",
+            (po, exclude_pdf_id),
+        ).fetchone()
+    return dict(row) if row else None
+
+
+def find_prior_po_open(po_number: str) -> dict[str, Any] | None:
+    po = po_number.strip()
+    if not po:
+        return None
+    with _transaction() as db:
+        row = db.execute(
+            "SELECT po_number, opened_at FROM po_open_events WHERE po_number = ? COLLATE NOCASE ORDER BY id ASC LIMIT 1",
+            (po,),
+        ).fetchone()
+    return dict(row) if row else None
+
+
 def record_po_opened(po_number: str) -> None:
     po = po_number.strip()
     if not po:
@@ -139,6 +163,15 @@ def list_admin_pos() -> list[dict[str, Any]]:
             item["last_seen"] = max(item["last_seen"], row["last_seen"])
             item["invoice_count"] += row["invoice_count"]
     return sorted(grouped.values(), key=lambda item: item["last_seen"], reverse=True)
+
+
+def list_recently_deleted_pos(limit: int = 10) -> list[dict[str, Any]]:
+    with _transaction() as db:
+        rows = db.execute(
+            "SELECT po_number, deleted_at FROM deleted_pos ORDER BY deleted_at DESC LIMIT ?",
+            (max(10, limit),),
+        ).fetchall()
+    return [dict(row) for row in rows]
 
 
 def delete_invoices_by_po(po_number: str) -> int:

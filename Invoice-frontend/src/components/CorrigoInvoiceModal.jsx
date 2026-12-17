@@ -98,6 +98,7 @@ function MetaFieldRow({ def, extracted, confirmations, onToggleLowConf, onFocusF
 export default function CorrigoInvoiceModal({
   extracted,
   excelRecord,
+  duplicatePo,
   validation,
   poSearch,
   repairCategoryOverride,
@@ -139,6 +140,7 @@ export default function CorrigoInvoiceModal({
           <span className={`status-pill ${excelRecord ? "success" : "warning"}`}>
             {excelRecord ? `Excel Row #${excelRecord.row_index}` : "Excel: No Match"}
           </span>
+          {duplicatePo && <strong className="duplicate-row-label">Duplicate PO #</strong>}
         </div>
       </div>
 

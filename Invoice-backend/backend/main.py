@@ -38,13 +38,13 @@ from .pdf_extractor import (
 )
 from .validator import validate_and_build_payload
 
-ROOT_DIR = Path(__file__).resolve().parent.parent
-DATA_DIR = ROOT_DIR / "data"
+ROOT_DIR = Path(__file__).resolve().parents[2]
+DATA_DIR = ROOT_DIR / "Invoice-database"
 ALB_PDF_DIR = DATA_DIR / "alb_pdfs"
 UPLOADED_PDF_DIR = DATA_DIR / "uploads"
 UPLOADED_EXCEL_DIR = UPLOADED_PDF_DIR / "excel"
 ALB_EXCEL_PATH = DATA_DIR / "alb_tracker.xlsx"
-FRONTEND_DIR = ROOT_DIR / "frontend"
+FRONTEND_DIR = ROOT_DIR / "Invoice-frontend"
 FRONTEND_DIST_DIR = FRONTEND_DIR / "dist"
 
 UPLOADED_PDF_DIR.mkdir(parents=True, exist_ok=True)
@@ -90,6 +90,10 @@ class DeleteInvoiceRequest(BaseModel):
     po_number: str
 
 
+class BulkDeleteInvoicesRequest(BaseModel):
+    po_numbers: list[str]
+
+
 class RetryUploadRequest(BaseModel):
     pdf_id: str
     target: str
@@ -103,6 +107,7 @@ class LookupResponse(BaseModel):
     available_pdfs: list[ExtractedInvoiceData] = Field(default_factory=list)
     lookup_warnings: list[str] = Field(default_factory=list)
     saved_draft: Optional[dict] = None
+    duplicate_po: Optional[dict] = None
 
 
 def _register_pdf(extracted: ExtractedInvoiceData) -> None:
@@ -181,7 +186,10 @@ def autosave_invoice(req: AutoSaveInvoiceRequest) -> dict:
 
 @app.get("/api/admin/invoices")
 def admin_invoices() -> dict:
-    return {"pos": database.list_admin_pos()}
+    return {
+        "pos": database.list_admin_pos(),
+        "recently_deleted": database.list_recently_deleted_pos(10),
+    }
 
 
 @app.post("/api/admin/invoices/delete")
@@ -194,6 +202,20 @@ def delete_invoice_history(req: DeleteInvoiceRequest) -> dict:
     if not deleted:
         raise HTTPException(status_code=404, detail=f"No saved invoice history found for PO '{po_number}'.")
     return {"po_number": po_number, "deleted": deleted}
+
+
+@app.post("/api/admin/invoices/delete-bulk")
+def delete_invoice_history_bulk(req: BulkDeleteInvoicesRequest) -> dict:
+    po_numbers = list(dict.fromkeys(po.strip() for po in req.po_numbers if po.strip()))
+    if not po_numbers:
+        raise HTTPException(status_code=400, detail="Enter at least one PO number.")
+    if len(po_numbers) > 1000:
+        raise HTTPException(status_code=400, detail="A maximum of 1000 PO numbers can be deleted at once.")
+    deleted, missing = [], []
+    for po in po_numbers:
+        count = database.delete_invoices_by_po(po)
+        (deleted if count else missing).append({"po_number": po, "deleted": count})
+    return {"requested": len(po_numbers), "deleted": deleted, "missing": missing}
 
 
 @app.get("/api/excel/records")
@@ -236,6 +258,7 @@ def lookup_by_po(po_number: str) -> LookupResponse:
     po_clean = po_number.strip()
     if not po_clean:
         raise HTTPException(status_code=400, detail="PO number is required.")
+    prior_po_open = database.find_prior_po_open(po_clean)
     database.record_po_opened(po_clean)
 
     excel_rec = find_excel_record_by_po(ALB_EXCEL_PATH, po_clean)
@@ -273,6 +296,10 @@ def lookup_by_po(po_number: str) -> LookupResponse:
         available_pdfs=matched,
         lookup_warnings=warnings,
         saved_draft=database.get_invoice(extracted.pdf_id) if extracted else None,
+        duplicate_po=(
+            {"updated_at": prior_po_open["opened_at"], "pdf_filename": "Previously opened in this website"}
+            if prior_po_open else database.find_prior_po_invoice(po_clean, extracted.pdf_id if extracted else "")
+        ),
     )
 
 
@@ -341,12 +368,18 @@ def upload_pdf(req: UploadPDFRequest) -> LookupResponse:
     effective_po = (req.po_number or str(extracted.po_number.value or "")).strip()
     excel_rec = find_excel_record_by_po(ALB_EXCEL_PATH, effective_po) if effective_po else None
 
+    prior_po_open = database.find_prior_po_open(effective_po)
+    database.record_po_opened(effective_po)
     return LookupResponse(
         po_number=effective_po,
         excel_record=excel_rec,
         extracted=extracted,
         available_pdfs=[extracted],
         lookup_warnings=extracted.extraction_warnings,
+        duplicate_po=(
+            {"updated_at": prior_po_open["opened_at"], "pdf_filename": "Previously opened in this website"}
+            if prior_po_open else database.find_prior_po_invoice(effective_po, extracted.pdf_id)
+        ),
     )
 
 

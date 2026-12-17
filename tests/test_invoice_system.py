@@ -3,10 +3,14 @@ from __future__ import annotations
 
 import base64
 import shutil
+import sys
 import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import patch
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "Invoice-backend"))
 
 from backend import database
 from backend.corrigo_service import execute_corrigo_transfer
@@ -35,8 +39,7 @@ from backend.pdf_extractor import (
 )
 from backend.validator import validate_and_build_payload
 
-ROOT = Path(__file__).resolve().parent.parent
-DATA_DIR = ROOT / "data"
+DATA_DIR = ROOT / "Invoice-database"
 ALB_PDF_DIR = DATA_DIR / "alb_pdfs"
 ALB_EXCEL = DATA_DIR / "alb_tracker.xlsx"
 
@@ -456,7 +459,7 @@ class TestFastAPIEndpoints(unittest.TestCase):
     def test_end_to_end_fastapi_routes_and_frontend_assets(self):
         self.assertEqual(health()["status"], "ok")
 
-        frontend_dir = ROOT / "frontend"
+        frontend_dir = ROOT / "Invoice-frontend"
         self.assertTrue((frontend_dir / "package.json").exists())
         self.assertTrue((frontend_dir / "index.html").exists())
         self.assertTrue((frontend_dir / "src" / "App.jsx").exists())

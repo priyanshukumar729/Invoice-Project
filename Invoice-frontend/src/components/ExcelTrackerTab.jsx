@@ -23,7 +23,7 @@ export default function ExcelTrackerTab({ records, onRefresh, onOpenPO }) {
           <div>
             <h2>ALB Excel Tracker &amp; Audit Log</h2>
             <span className="muted-small">
-              Live status mapped to SOP outcomes in <code>data/alb_tracker.xlsx</code>
+              Live status mapped to SOP outcomes in <code>Invoice-database/alb_tracker.xlsx</code>
             </span>
           </div>
           <div className="tracker-actions">
