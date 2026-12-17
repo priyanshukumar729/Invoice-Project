@@ -10,7 +10,7 @@ from typing import Optional
 
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, Response
+from fastapi.responses import FileResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
@@ -158,6 +158,11 @@ def health() -> dict[str, str]:
     return {"status": "ok", "excel_path": str(ALB_EXCEL_PATH), "alb_pdf_dir": str(ALB_PDF_DIR)}
 
 
+@app.get("/admin", include_in_schema=False)
+def admin_refresh_redirect() -> RedirectResponse:
+    return RedirectResponse(url="/", status_code=302)
+
+
 @app.post("/api/invoices/autosave")
 def autosave_invoice(req: AutoSaveInvoiceRequest) -> dict:
     extracted = req.extracted
@@ -176,10 +181,11 @@ def autosave_invoice(req: AutoSaveInvoiceRequest) -> dict:
 
 @app.get("/api/admin/invoices")
 def admin_invoices() -> dict:
-    return {"invoices": database.list_invoices()}
+    return {"pos": database.list_admin_pos()}
 
 
 @app.post("/api/admin/invoices/delete")
+@app.delete("/api/admin/invoices/delete")
 def delete_invoice_history(req: DeleteInvoiceRequest) -> dict:
     po_number = req.po_number.strip()
     if not po_number:
@@ -230,6 +236,7 @@ def lookup_by_po(po_number: str) -> LookupResponse:
     po_clean = po_number.strip()
     if not po_clean:
         raise HTTPException(status_code=400, detail="PO number is required.")
+    database.record_po_opened(po_clean)
 
     excel_rec = find_excel_record_by_po(ALB_EXCEL_PATH, po_clean)
     preferred = excel_rec.pdf_filename if excel_rec else None

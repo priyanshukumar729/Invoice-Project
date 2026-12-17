@@ -55,6 +55,15 @@ def initialize() -> None:
             invoice_json TEXT NOT NULL,
             updated_at TEXT NOT NULL
         );
+        CREATE TABLE IF NOT EXISTS po_open_events (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            po_number TEXT NOT NULL COLLATE NOCASE,
+            opened_at TEXT NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS deleted_pos (
+            po_number TEXT PRIMARY KEY COLLATE NOCASE,
+            deleted_at TEXT NOT NULL
+        );
         """)
         db.execute(
             "INSERT OR IGNORE INTO agents(name, created_at) VALUES (?, ?)",
@@ -97,9 +106,51 @@ def list_invoices() -> list[dict[str, Any]]:
         )]
 
 
+def record_po_opened(po_number: str) -> None:
+    po = po_number.strip()
+    if not po:
+        return
+    with _transaction() as db:
+        db.execute("DELETE FROM deleted_pos WHERE po_number = ? COLLATE NOCASE", (po,))
+        db.execute("INSERT INTO po_open_events(po_number, opened_at) VALUES (?, ?)",
+                   (po, datetime.now().isoformat(timespec="seconds")))
+
+
+def list_admin_pos() -> list[dict[str, Any]]:
+    with _transaction() as db:
+        rows = db.execute("""
+            SELECT po_number, MAX(updated_at) AS last_seen, COUNT(*) AS invoice_count
+            FROM invoices
+            WHERE trim(po_number) <> '' AND po_number COLLATE NOCASE NOT IN (SELECT po_number FROM deleted_pos)
+            GROUP BY po_number COLLATE NOCASE
+            UNION ALL
+            SELECT po_number, MAX(opened_at) AS last_seen, 0 AS invoice_count
+            FROM po_open_events
+            WHERE trim(po_number) <> '' AND po_number COLLATE NOCASE NOT IN (SELECT po_number FROM deleted_pos)
+            GROUP BY po_number COLLATE NOCASE
+        """).fetchall()
+    grouped: dict[str, dict[str, Any]] = {}
+    for row in rows:
+        key = row["po_number"].casefold()
+        item = grouped.get(key)
+        if item is None:
+            grouped[key] = {"po_number": row["po_number"], "last_seen": row["last_seen"], "invoice_count": row["invoice_count"]}
+        else:
+            item["last_seen"] = max(item["last_seen"], row["last_seen"])
+            item["invoice_count"] += row["invoice_count"]
+    return sorted(grouped.values(), key=lambda item: item["last_seen"], reverse=True)
+
+
 def delete_invoices_by_po(po_number: str) -> int:
     with _transaction() as db:
         normalized_po = po_number.strip()
+        invoice_count = db.execute("SELECT COUNT(*) FROM invoices WHERE trim(po_number) = ? COLLATE NOCASE", (normalized_po,)).fetchone()[0]
+        open_count = db.execute("SELECT COUNT(*) FROM po_open_events WHERE po_number = ? COLLATE NOCASE", (normalized_po,)).fetchone()[0]
+        if not invoice_count and not open_count:
+            return 0
+        db.execute("INSERT OR REPLACE INTO deleted_pos(po_number, deleted_at) VALUES (?, ?)",
+                   (normalized_po, datetime.now().isoformat(timespec="seconds")))
+        db.execute("DELETE FROM po_open_events WHERE po_number = ? COLLATE NOCASE", (normalized_po,))
         db.execute(
             """DELETE FROM documents
             WHERE kind = 'pdf' AND filename IN (
@@ -112,7 +163,7 @@ def delete_invoices_by_po(po_number: str) -> int:
             "DELETE FROM invoices WHERE trim(po_number) = ? COLLATE NOCASE",
             (normalized_po,),
         )
-        return cursor.rowcount
+        return max(cursor.rowcount, open_count)
 
 
 def get_invoice(pdf_id: str) -> dict[str, Any] | None:

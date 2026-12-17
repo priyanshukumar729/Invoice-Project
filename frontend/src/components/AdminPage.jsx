@@ -4,14 +4,13 @@ import { fetchJson } from "../utils/invoiceHelpers";
 export default function AdminPage() {
   const [poNumber, setPoNumber] = useState("");
   const [message, setMessage] = useState("");
-  const [isDeleting, setIsDeleting] = useState(false);
+  const [deleting, setDeleting] = useState(false);
 
-  const deleteInvoiceHistory = async (event) => {
+  const deleteInvoice = async (event) => {
     event.preventDefault();
     const po = poNumber.trim();
-    if (!po) return;
-
-    setIsDeleting(true);
+    if (!po || deleting) return;
+    setDeleting(true);
     setMessage("");
     try {
       const result = await fetchJson("/api/admin/invoices/delete", {
@@ -19,41 +18,35 @@ export default function AdminPage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ po_number: po }),
       });
-      setMessage(`Deleted ${result.deleted} saved record(s) for PO ${result.po_number}.`);
+      setMessage(`PO ${result.po_number} deleted.`);
       setPoNumber("");
     } catch (err) {
       setMessage(err.message);
     } finally {
-      setIsDeleting(false);
+      setDeleting(false);
     }
   };
 
   return (
     <main className="admin-view">
       <section className="card admin-delete-card">
-        <div className="pane-header">
-          <div>
-            <h2>Delete invoice data</h2>
-            <span className="muted-small">Enter a PO number and click Delete.</span>
-          </div>
-        </div>
+        <h2>Delete invoice data</h2>
         {message && <div className="banner" role="status">{message}</div>}
-        <form className="po-delete-form" onSubmit={deleteInvoiceHistory}>
-          <label htmlFor="delete-po-number">PO number
+        <form className="po-delete-form" onSubmit={deleteInvoice}>
+          <label htmlFor="delete-po-number">PO #
             <input
               id="delete-po-number"
               value={poNumber}
               onChange={(event) => setPoNumber(event.target.value)}
-              placeholder="Enter PO number"
+              placeholder="PO number"
               autoComplete="off"
               required
             />
           </label>
-          <button className="btn btn-danger" type="submit" disabled={isDeleting || !poNumber.trim()}>
-            {isDeleting ? "Deleting..." : "Delete"}
+          <button className="btn btn-danger" type="submit" disabled={deleting || !poNumber.trim()}>
+            {deleting ? "Deleting..." : "Delete"}
           </button>
         </form>
-        <p className="muted-small">Deletes the saved invoice history and matching PDF archive from the database. Original files and the Excel tracker remain unchanged.</p>
       </section>
     </main>
   );
