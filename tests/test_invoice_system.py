@@ -280,7 +280,10 @@ class TestFastAPIEndpoints(unittest.TestCase):
             db_path = Path(tmp) / "invoice_history.sqlite3"
             with patch("backend.database.DB_PATH", db_path):
                 database.initialize()
-                database.save_document("source.pdf", "pdf", b"sample")
+                database.save_document("one.pdf", "pdf", b"one")
+                database.save_document("two.pdf", "pdf", b"two")
+                database.save_document("three.pdf", "pdf", b"three")
+                database.save_document("tracker.xlsx", "excel", b"tracker")
                 database.save_invoice("pdf-1", "one.pdf", "PO-DELETE", "Agent", {})
                 database.save_invoice("pdf-2", "two.pdf", "PO-DELETE", "Agent", {})
                 database.save_invoice("pdf-3", "three.pdf", "PO-KEEP", "Agent", {})
@@ -291,10 +294,12 @@ class TestFastAPIEndpoints(unittest.TestCase):
 
                 conn = sqlite3.connect(db_path)
                 try:
-                    document_count = conn.execute("SELECT COUNT(*) FROM documents").fetchone()[0]
+                    remaining_documents = conn.execute(
+                        "SELECT filename, kind FROM documents ORDER BY filename"
+                    ).fetchall()
                 finally:
                     conn.close()
-                self.assertEqual(document_count, 1)
+                self.assertEqual(remaining_documents, [("three.pdf", "pdf"), ("tracker.xlsx", "excel")])
 
                 with self.assertRaises(HTTPException) as error:
                     delete_invoice_history(DeleteInvoiceRequest(po_number="PO-DELETE"))

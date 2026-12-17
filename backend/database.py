@@ -99,9 +99,18 @@ def list_invoices() -> list[dict[str, Any]]:
 
 def delete_invoices_by_po(po_number: str) -> int:
     with _transaction() as db:
+        normalized_po = po_number.strip()
+        db.execute(
+            """DELETE FROM documents
+            WHERE kind = 'pdf' AND filename IN (
+                SELECT pdf_filename FROM invoices
+                WHERE trim(po_number) = ? COLLATE NOCASE
+            )""",
+            (normalized_po,),
+        )
         cursor = db.execute(
             "DELETE FROM invoices WHERE trim(po_number) = ? COLLATE NOCASE",
-            (po_number.strip(),),
+            (normalized_po,),
         )
         return cursor.rowcount
 

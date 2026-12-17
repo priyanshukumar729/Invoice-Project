@@ -55,7 +55,7 @@ body {
 .admin-delete-card { margin-top: 20px; }
 .po-delete-form { display: flex; align-items: end; flex-wrap: wrap; gap: 10px; margin: 20px 0 12px; }
 .po-delete-form label { display: grid; gap: 6px; font-weight: 600; }
-.po-delete-form input, .po-delete-form select { min-width: 90px; padding: 9px 10px; border: 1px solid var(--border); border-radius: 6px; background: #fff; color: var(--text); font: inherit; }
+.po-delete-form input { padding: 9px 10px; border: 1px solid var(--border); border-radius: 6px; font: inherit; }
 .po-delete-form input { width: min(360px, 55vw); }
 .btn-danger { background: #c62828; border-color: #c62828; color: #fff; }
 .btn-danger:hover:not(:disabled) { background: #a61f1f; }

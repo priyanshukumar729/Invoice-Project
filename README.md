@@ -8,7 +8,7 @@ Full-stack **FastAPI + PyMuPDF + OpenPyXL + React.js (Vite)** application for au
 - Supports ALB CSV headers such as `PO #`, `JOB #`, `INVOICE #`, and `AMOUNT`; Repair Category values including `PM`, `REPLACED`, and `REPAIRED` are preserved.
 - **Persistent Local Uploads**: Uploaded PDFs and original Excel workbooks remain stored under `data/uploads/` and in the SQLite archive.
 - **SQLite Invoice History**: Uploaded PDF/Excel source files and the full invoice form state are saved in `data/invoice_history.sqlite3`; invoice edits autosave and drafts can be reopened by PO.
-- **PO Data Deletion**: Open `/admin` (Delete Data) to remove saved invoice history by PO after a Yes/No confirmation. Uploaded PDFs and the Excel tracker are not deleted.
+- **PO Data Deletion**: Open `/admin` (Delete Data), enter a PO and click Delete to immediately remove its saved invoice history and matching PDF archive from SQLite. Original files and the Excel tracker remain unchanged.
 - **12 SOP Validation Rules & Auto-Corrections**: Enforces hard blocks, confirmation prompts, and automatic fixes (`Technician Count = 1`, `Refrigerant = NO`, preserving `Work Description` on `Create`).
 - **Controlled Corrigo Pre-Fill, Dual Upload & Excel Audit Logging**: Prepares the Corrigo payload, handles simulated dual-location PDF uploads (`Invoicing` & `Service Chat`) with retries, and writes SOP statuses, invoice links, agent name, and timestamps back to Excel.
 
@@ -19,7 +19,7 @@ python run_app.py
 ```
 
 Open `http://127.0.0.1:8000` in your browser (serves the built React app from `frontend/dist/`).
-Open `http://127.0.0.1:8000/admin` to delete saved invoice history by PO after confirmation.
+Open `http://127.0.0.1:8000/admin` to delete saved invoice history by PO.
 
 ### Frontend Development (React + Vite)
 
