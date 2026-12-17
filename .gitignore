@@ -1,0 +1,41 @@
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+*.venv/
+venv/
+env/
+.env
+.env.*
+!.env.example
+
+# Node / Vite
+frontend/node_modules/
+frontend/dist/
+frontend/.vite/
+npm-debug.log*
+
+# Application data and customer documents
+data/uploads/
+data/alb_pdfs/
+data/alb_tracker.xlsx
+*.pdf
+*.xlsx
+*.xls
+*.csv
+
+# Internal handoff and planning documents
+ANTIGRAVITY_HANDOFF.md
+Invoice_Automation_Implementation_Plan_and_Approval_Estimate.docx
+Documents/
+docs/implementation-log/
+
+# Local agent tooling and telemetry hooks
+.github/modernize/
+
+# Local editor and OS files
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
