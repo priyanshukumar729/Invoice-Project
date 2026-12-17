@@ -83,11 +83,11 @@ class AutoSaveInvoiceRequest(BaseModel):
     corrigo: dict
     confirmations: dict
     repair_category_override: str = ""
-    agent_name: str = "Invoice Agent"
+    agent_name: str = "Universal Agent"
 
 
-class AgentRequest(BaseModel):
-    name: str
+class DeleteInvoiceRequest(BaseModel):
+    po_number: str
 
 
 class RetryUploadRequest(BaseModel):
@@ -174,33 +174,20 @@ def autosave_invoice(req: AutoSaveInvoiceRequest) -> dict:
     return {"status": "saved", "updated_at": datetime.now().isoformat(timespec="seconds")}
 
 
-@app.get("/api/admin/agents")
-def admin_agents() -> dict:
-    return {"agents": database.list_agents()}
-
-
-@app.post("/api/admin/agents")
-def create_agent(req: AgentRequest) -> dict:
-    name = req.name.strip()
-    if not name or len(name) > 100:
-        raise HTTPException(status_code=400, detail="Agent name must be 1 to 100 characters.")
-    try:
-        agent = database.add_agent(name)
-    except Exception as exc:
-        raise HTTPException(status_code=409, detail="That agent name already exists.") from exc
-    return {"agent": agent}
-
-
-@app.delete("/api/admin/agents/{agent_id}")
-def remove_agent(agent_id: int) -> dict:
-    if not database.delete_agent(agent_id):
-        raise HTTPException(status_code=404, detail="Agent not found.")
-    return {"status": "deleted", "history_retained": True}
-
-
 @app.get("/api/admin/invoices")
 def admin_invoices() -> dict:
     return {"invoices": database.list_invoices()}
+
+
+@app.post("/api/admin/invoices/delete")
+def delete_invoice_history(req: DeleteInvoiceRequest) -> dict:
+    po_number = req.po_number.strip()
+    if not po_number:
+        raise HTTPException(status_code=400, detail="PO number is required.")
+    deleted = database.delete_invoices_by_po(po_number)
+    if not deleted:
+        raise HTTPException(status_code=404, detail=f"No saved invoice history found for PO '{po_number}'.")
+    return {"po_number": po_number, "deleted": deleted}
 
 
 @app.get("/api/excel/records")

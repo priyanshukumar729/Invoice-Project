@@ -1,69 +1,70 @@
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useState } from "react";
 import { fetchJson } from "../utils/invoiceHelpers";
 
 export default function AdminPage() {
-  const [agents, setAgents] = useState([]);
-  const [invoices, setInvoices] = useState([]);
-  const [name, setName] = useState("");
+  const [poNumber, setPoNumber] = useState("");
+  const [confirmDelete, setConfirmDelete] = useState("no");
   const [message, setMessage] = useState("");
+  const [isDeleting, setIsDeleting] = useState(false);
 
-  const refresh = useCallback(async () => {
-    try {
-      const [agentData, invoiceData] = await Promise.all([
-        fetchJson("/api/admin/agents"), fetchJson("/api/admin/invoices"),
-      ]);
-      setAgents(agentData.agents || []);
-      setInvoices(invoiceData.invoices || []);
-    } catch (err) { setMessage(err.message); }
-  }, []);
-
-  useEffect(() => { refresh(); }, [refresh]);
-
-  const addAgent = async (event) => {
+  const deleteInvoiceHistory = async (event) => {
     event.preventDefault();
-    try {
-      await fetchJson("/api/admin/agents", {
-        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name }),
-      });
-      setName(""); setMessage("Agent added.");
-      await refresh(); window.dispatchEvent(new Event("agents-updated"));
-    } catch (err) { setMessage(err.message); }
-  };
+    const po = poNumber.trim();
+    if (!po || confirmDelete !== "yes") return;
 
-  const deleteAgent = async (agent) => {
-    if (!window.confirm(`Remove ${agent.name} from the agent list? Existing invoice history will be kept.`)) return;
+    setIsDeleting(true);
+    setMessage("");
     try {
-      await fetchJson(`/api/admin/agents/${agent.id}`, { method: "DELETE" });
-      setMessage(`${agent.name} removed. Existing invoice history remains saved.`);
-      await refresh(); window.dispatchEvent(new Event("agents-updated"));
-    } catch (err) { setMessage(err.message); }
+      const result = await fetchJson("/api/admin/invoices/delete", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ po_number: po }),
+      });
+      setMessage(`Deleted ${result.deleted} saved record(s) for PO ${result.po_number}.`);
+      setPoNumber("");
+      setConfirmDelete("no");
+    } catch (err) {
+      setMessage(err.message);
+    } finally {
+      setIsDeleting(false);
+    }
   };
 
   return (
     <main className="admin-view">
-      <section className="card">
-        <div className="pane-header"><div><h2>Admin</h2><span className="muted-small">Manage agents and review saved invoice activity.</span></div><button className="btn btn-outline" onClick={refresh}>Refresh</button></div>
-        {message && <div className="banner">{message}</div>}
-        <form className="admin-add-agent" onSubmit={addAgent}>
-          <label htmlFor="new-agent-name">Add agent</label>
-          <input id="new-agent-name" value={name} maxLength={100} onChange={(e) => setName(e.target.value)} placeholder="Agent name" required />
-          <button className="btn btn-primary" type="submit">Add Agent</button>
-        </form>
-        <h3>Agents ({agents.length})</h3>
-        <div className="admin-agent-list">
-          {agents.map((agent) => <div className="admin-agent-row" key={agent.id}>
-            <strong>{agent.name}</strong><span className="muted-small">Added {agent.created_at}</span>
-            <button type="button" className="btn btn-xs" onClick={() => deleteAgent(agent)}>Remove</button>
-          </div>)}
-          {!agents.length && <p className="muted-small">No agents saved yet.</p>}
+      <section className="card admin-delete-card">
+        <div className="pane-header">
+          <div>
+            <h2>Delete invoice data</h2>
+            <span className="muted-small">Enter a PO number, select Yes, then click Delete.</span>
+          </div>
         </div>
-      </section>
-      <section className="card admin-history-card">
-        <div className="pane-header"><div><h2>Saved invoices ({invoices.length})</h2><span className="muted-small">Invoice fields and agent attribution autosave to the local database.</span></div></div>
-        <div className="table-scroll"><table className="tracker-table"><thead><tr><th>PO #</th><th>PDF</th><th>Agent</th><th>Status</th><th>Last saved</th></tr></thead>
-          <tbody>{invoices.map((invoice) => <tr key={invoice.pdf_id}><td>{invoice.po_number || "—"}</td><td>{invoice.pdf_filename}</td><td>{invoice.agent_name || "—"}</td><td>{invoice.status}</td><td>{invoice.updated_at}</td></tr>)}
-            {!invoices.length && <tr><td colSpan={5} className="muted-small">Saved invoice records will appear here.</td></tr>}</tbody>
-        </table></div>
+        {message && <div className="banner" role="status">{message}</div>}
+        <form className="po-delete-form" onSubmit={deleteInvoiceHistory}>
+          <label htmlFor="delete-po-number">PO number
+            <input
+              id="delete-po-number"
+              value={poNumber}
+              onChange={(event) => {
+                setPoNumber(event.target.value);
+                setConfirmDelete("no");
+              }}
+              placeholder="Enter PO number"
+              autoComplete="off"
+              required
+            />
+          </label>
+          <label htmlFor="confirm-po-delete">Confirm?
+            <select id="confirm-po-delete" value={confirmDelete} onChange={(event) => setConfirmDelete(event.target.value)}>
+              <option value="no">No</option>
+              <option value="yes">Yes</option>
+            </select>
+          </label>
+          <button className="btn btn-danger" type="submit" disabled={isDeleting || !poNumber.trim() || confirmDelete !== "yes"}>
+            {isDeleting ? "Deleting..." : "Delete"}
+          </button>
+        </form>
+        <p className="muted-small">Only saved invoice history is deleted. Uploaded PDFs and the Excel tracker remain unchanged.</p>
       </section>
     </main>
   );

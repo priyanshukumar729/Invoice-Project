@@ -42,8 +42,6 @@ body {
 .topbar h1 { margin: 0; font-size: 19px; letter-spacing: -0.02em; }
 
 .topbar-right { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-.agent-select { display: flex; align-items: center; gap: 7px; color: #e2e8f0; font-size: 12px; font-weight: 600; }
-.agent-select select { min-width: 130px; padding: 7px 9px; border: 1px solid #52647b; border-radius: 6px; background: #fff; color: var(--text); font: inherit; }
 
 .tab-switch { display: flex; background: #1e314d; border-radius: 7px; padding: 3px; gap: 3px; }
 .tab-btn {
@@ -53,13 +51,15 @@ body {
 .tab-btn.active { background: var(--primary); color: #fff; }
 
 .workspace, .tracker-view { padding: 26px clamp(16px, 2.5vw, 42px); max-width: 1720px; min-height: calc(100vh - 68px); margin: 0 auto; }
-.admin-view { padding: 26px clamp(16px, 2.5vw, 42px); max-width: 1720px; min-height: calc(100vh - 68px); margin: 0 auto; display: grid; gap: 16px; align-content: start; }
-.admin-history-card { min-width: 0; }
-.admin-add-agent { display: flex; align-items: center; gap: 10px; margin: 14px 0 22px; }
-.admin-add-agent label { font-weight: 600; }
-.admin-add-agent input { min-width: 220px; padding: 9px 10px; border: 1px solid var(--border); border-radius: 6px; font: inherit; }
-.admin-agent-list { display: grid; gap: 7px; }
-.admin-agent-row { display: grid; grid-template-columns: minmax(150px, 1fr) auto auto; align-items: center; gap: 12px; padding: 9px 11px; border: 1px solid #e2e8f0; border-radius: 7px; }
+.admin-view { padding: 26px clamp(16px, 2.5vw, 42px); max-width: 900px; min-height: calc(100vh - 68px); margin: 0 auto; }
+.admin-delete-card { margin-top: 20px; }
+.po-delete-form { display: flex; align-items: end; flex-wrap: wrap; gap: 10px; margin: 20px 0 12px; }
+.po-delete-form label { display: grid; gap: 6px; font-weight: 600; }
+.po-delete-form input, .po-delete-form select { min-width: 90px; padding: 9px 10px; border: 1px solid var(--border); border-radius: 6px; background: #fff; color: var(--text); font: inherit; }
+.po-delete-form input { width: min(360px, 55vw); }
+.btn-danger { background: #c62828; border-color: #c62828; color: #fff; }
+.btn-danger:hover:not(:disabled) { background: #a61f1f; }
+.btn-danger:disabled { cursor: not-allowed; opacity: 0.6; }
 .save-status { max-width: 1180px; margin: -3px auto 16px; color: var(--muted); font-size: 12px; text-align: right; }
 .workspace-intro {
   display: flex; align-items: center; gap: 18px;

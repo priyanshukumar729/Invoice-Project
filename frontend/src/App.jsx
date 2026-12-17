@@ -26,12 +26,8 @@ const DEFAULT_CONFIRMATIONS = {
 
 export default function App() {
   const [activeTab, setActiveTab] = useState(window.location.pathname === "/admin" ? "admin" : "workspace");
-  const [agentName, setAgentName] = useState(localStorage.getItem("invoice-agent-name") || "Invoice Agent");
+  const agentName = "Universal Agent";
   const [saveState, setSaveState] = useState("Saved to database");
-  const handleAgentNameChange = useCallback((value) => {
-    setAgentName(value);
-    localStorage.setItem("invoice-agent-name", value);
-  }, []);
   const [poSearch, setPoSearch] = useState("");
   const [quickRecords, setQuickRecords] = useState([]);
   const [lookupWarnings, setLookupWarnings] = useState([]);
@@ -130,10 +126,6 @@ export default function App() {
     setSubmitResultMessage("");
     setCorrigoCtx(draft.corrigo || { ...DEFAULT_CORRIGO_CTX });
     setRepairCategoryOverride(draft.repair_category_override ?? data.excel_record?.repair_category ?? "");
-    if (draft.agent_name) {
-      setAgentName(draft.agent_name);
-      localStorage.setItem("invoice-agent-name", draft.agent_name);
-    }
   };
 
   const handleLookupPO = useCallback(async (po) => {
@@ -304,8 +296,6 @@ export default function App() {
           if (window.location.pathname !== target) window.history.pushState({}, "", target);
           if (tab === "tracker") loadExcelRecords();
         }}
-        agentName={agentName}
-        onAgentNameChange={handleAgentNameChange}
       />
 
       {activeTab === "admin" ? (

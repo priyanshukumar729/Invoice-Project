@@ -1,20 +1,6 @@
-import React, { useEffect, useState } from "react";
-import { fetchJson } from "../utils/invoiceHelpers";
+import React from "react";
 
-export default function TopBar({ activeTab, onSwitchTab, agentName, onAgentNameChange }) {
-  const [agents, setAgents] = useState([]);
-  useEffect(() => {
-    const load = () => fetchJson("/api/admin/agents").then((data) => {
-      const nextAgents = data.agents || [];
-      setAgents(nextAgents);
-      if (nextAgents.length && !nextAgents.some((agent) => agent.name === agentName)) {
-        onAgentNameChange(nextAgents[0].name);
-      }
-    }).catch(() => {});
-    load();
-    window.addEventListener("agents-updated", load);
-    return () => window.removeEventListener("agents-updated", load);
-  }, [agentName, onAgentNameChange]);
+export default function TopBar({ activeTab, onSwitchTab }) {
   return (
     <header className="topbar">
       <div className="topbar-left">
@@ -41,16 +27,9 @@ export default function TopBar({ activeTab, onSwitchTab, agentName, onAgentNameC
             ALB Excel Tracker
           </button>
           <button type="button" className={`tab-btn ${activeTab === "admin" ? "active" : ""}`} onClick={() => onSwitchTab("admin")}>
-            Admin
+            Delete Data
           </button>
         </div>
-
-        <label className="agent-select">Agent
-          <select value={agentName} onChange={(e) => onAgentNameChange(e.target.value)}>
-            {!agents.some((agent) => agent.name === agentName) && <option value={agentName}>{agentName}</option>}
-            {agents.map((agent) => <option key={agent.id} value={agent.name}>{agent.name}</option>)}
-          </select>
-        </label>
 
         <a className="btn btn-secondary" href="/api/excel/download" download>
           Download Excel

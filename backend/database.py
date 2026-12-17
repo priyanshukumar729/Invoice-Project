@@ -58,8 +58,11 @@ def initialize() -> None:
         """)
         db.execute(
             "INSERT OR IGNORE INTO agents(name, created_at) VALUES (?, ?)",
-            ("Invoice Agent", datetime.now().isoformat(timespec="seconds")),
+            ("Universal Agent", datetime.now().isoformat(timespec="seconds")),
         )
+        universal_id = db.execute("SELECT id FROM agents WHERE name = 'Universal Agent'").fetchone()["id"]
+        db.execute("UPDATE invoices SET agent_id = ?, agent_name = 'Universal Agent' WHERE agent_name <> 'Universal Agent'", (universal_id,))
+        db.execute("DELETE FROM agents WHERE name <> 'Universal Agent'")
 
 
 def save_document(filename: str, kind: str, content: bytes) -> None:
@@ -72,6 +75,7 @@ def save_document(filename: str, kind: str, content: bytes) -> None:
 
 def save_invoice(pdf_id: str, pdf_filename: str, po_number: str, agent_name: str, payload: dict[str, Any]) -> None:
     now = datetime.now().isoformat(timespec="seconds")
+    agent_name = "Universal Agent"
     payload = {**payload, "agent_name": agent_name}
     serialized = json.dumps(payload, ensure_ascii=False, default=str)
     with _transaction() as db:
@@ -86,27 +90,20 @@ def save_invoice(pdf_id: str, pdf_filename: str, po_number: str, agent_name: str
         """, (pdf_id, pdf_filename, po_number, agent["id"] if agent else None, agent_name, serialized, now))
 
 
-def list_agents() -> list[dict[str, Any]]:
-    with _transaction() as db:
-        return [dict(r) for r in db.execute("SELECT id, name, created_at FROM agents ORDER BY name COLLATE NOCASE")]
-
-
-def add_agent(name: str) -> dict[str, Any]:
-    with _transaction() as db:
-        cur = db.execute("INSERT INTO agents(name, created_at) VALUES (?, ?)", (name, datetime.now().isoformat(timespec="seconds")))
-        return dict(db.execute("SELECT id, name, created_at FROM agents WHERE id = ?", (cur.lastrowid,)).fetchone())
-
-
-def delete_agent(agent_id: int) -> bool:
-    with _transaction() as db:
-        return db.execute("DELETE FROM agents WHERE id = ?", (agent_id,)).rowcount > 0
-
-
 def list_invoices() -> list[dict[str, Any]]:
     with _transaction() as db:
         return [dict(r) for r in db.execute(
             "SELECT pdf_id, pdf_filename, po_number, agent_name, status, updated_at FROM invoices ORDER BY updated_at DESC"
         )]
+
+
+def delete_invoices_by_po(po_number: str) -> int:
+    with _transaction() as db:
+        cursor = db.execute(
+            "DELETE FROM invoices WHERE trim(po_number) = ? COLLATE NOCASE",
+            (po_number.strip(),),
+        )
+        return cursor.rowcount
 
 
 def get_invoice(pdf_id: str) -> dict[str, Any] | None:

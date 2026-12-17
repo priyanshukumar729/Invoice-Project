@@ -8,11 +8,14 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
+from backend import database
 from backend.corrigo_service import execute_corrigo_transfer
 from backend.excel_service import find_excel_record_by_po, list_excel_records, update_excel_record
 from backend.main import (
+    DeleteInvoiceRequest,
     UploadExcelRequest,
     UploadPDFRequest,
+    delete_invoice_history,
     download_excel,
     get_excel_records,
     get_pdf_page_image,
@@ -269,6 +272,34 @@ class TestInvoiceAutomation(unittest.TestCase):
 
 
 class TestFastAPIEndpoints(unittest.TestCase):
+    def test_delete_invoice_history_by_po_keeps_documents_and_other_pos(self):
+        import sqlite3
+        from fastapi import HTTPException
+
+        with tempfile.TemporaryDirectory() as tmp:
+            db_path = Path(tmp) / "invoice_history.sqlite3"
+            with patch("backend.database.DB_PATH", db_path):
+                database.initialize()
+                database.save_document("source.pdf", "pdf", b"sample")
+                database.save_invoice("pdf-1", "one.pdf", "PO-DELETE", "Agent", {})
+                database.save_invoice("pdf-2", "two.pdf", "PO-DELETE", "Agent", {})
+                database.save_invoice("pdf-3", "three.pdf", "PO-KEEP", "Agent", {})
+
+                result = delete_invoice_history(DeleteInvoiceRequest(po_number=" po-delete "))
+                self.assertEqual(result["deleted"], 2)
+                self.assertEqual([row["po_number"] for row in database.list_invoices()], ["PO-KEEP"])
+
+                conn = sqlite3.connect(db_path)
+                try:
+                    document_count = conn.execute("SELECT COUNT(*) FROM documents").fetchone()[0]
+                finally:
+                    conn.close()
+                self.assertEqual(document_count, 1)
+
+                with self.assertRaises(HTTPException) as error:
+                    delete_invoice_history(DeleteInvoiceRequest(po_number="PO-DELETE"))
+                self.assertEqual(error.exception.status_code, 404)
+
     def test_excel_upload_merges_and_po_lookup_returns_all_uploaded_pdfs(self):
         import fitz
         import openpyxl
