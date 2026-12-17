@@ -20,6 +20,8 @@ npm-debug.log*
 data/uploads/
 data/alb_pdfs/
 data/alb_tracker.xlsx
+data/*.sqlite3
+data/*.sqlite3-*
 *.pdf
 *.xlsx
 *.xls

@@ -362,9 +362,9 @@ class TestFastAPIEndpoints(unittest.TestCase):
                 current_uploads = list_uploaded_pdfs()
                 self.assertEqual(
                     {item["pdf_filename"] for item in current_uploads["files"]},
-                    {"invoice-current-batch.pdf"},
+                    {"invoice-one.pdf", "invoice-two.pdf", "invoice-current-batch.pdf"},
                 )
-                self.assertEqual(len(lookup_by_po("PO-100456").available_pdfs), 1)
+                self.assertEqual(len(lookup_by_po("PO-100456").available_pdfs), 3)
                 self.assertTrue((uploaded_excel_dir / "alb-upload.xlsx").exists())
 
             records = {record.po_number: record for record in list_excel_records(tracker_path)}

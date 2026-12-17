@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import base64
+import binascii
 import json
 from datetime import datetime
 from pathlib import Path
@@ -14,6 +15,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from .corrigo_service import execute_corrigo_transfer, upload_pdf_with_retry
+from . import database
 from .excel_service import (
     find_excel_record_by_po,
     list_excel_records,
@@ -75,6 +77,19 @@ class UploadExcelRequest(BaseModel):
     content_base64: str
 
 
+class AutoSaveInvoiceRequest(BaseModel):
+    extracted: dict
+    excel_record: Optional[dict] = None
+    corrigo: dict
+    confirmations: dict
+    repair_category_override: str = ""
+    agent_name: str = "Invoice Agent"
+
+
+class AgentRequest(BaseModel):
+    name: str
+
+
 class RetryUploadRequest(BaseModel):
     pdf_id: str
     target: str
@@ -87,6 +102,7 @@ class LookupResponse(BaseModel):
     extracted: Optional[ExtractedInvoiceData] = None
     available_pdfs: list[ExtractedInvoiceData] = Field(default_factory=list)
     lookup_warnings: list[str] = Field(default_factory=list)
+    saved_draft: Optional[dict] = None
 
 
 def _register_pdf(extracted: ExtractedInvoiceData) -> None:
@@ -140,6 +156,51 @@ def _resolve_pdf_path(pdf_id: str) -> Optional[Path]:
 @app.get("/api/health")
 def health() -> dict[str, str]:
     return {"status": "ok", "excel_path": str(ALB_EXCEL_PATH), "alb_pdf_dir": str(ALB_PDF_DIR)}
+
+
+@app.post("/api/invoices/autosave")
+def autosave_invoice(req: AutoSaveInvoiceRequest) -> dict:
+    extracted = req.extracted
+    pdf_id = str(extracted.get("pdf_id") or "")
+    if not pdf_id:
+        raise HTTPException(status_code=400, detail="Invoice PDF id is required.")
+    po = extracted.get("po_number") or {}
+    po_number = str(po.get("value") or "") if isinstance(po, dict) else str(po)
+    database.save_invoice(
+        pdf_id, str(extracted.get("pdf_filename") or ""), po_number, req.agent_name,
+        {"extracted": extracted, "excel_record": req.excel_record, "corrigo": req.corrigo,
+         "confirmations": req.confirmations, "repair_category_override": req.repair_category_override},
+    )
+    return {"status": "saved", "updated_at": datetime.now().isoformat(timespec="seconds")}
+
+
+@app.get("/api/admin/agents")
+def admin_agents() -> dict:
+    return {"agents": database.list_agents()}
+
+
+@app.post("/api/admin/agents")
+def create_agent(req: AgentRequest) -> dict:
+    name = req.name.strip()
+    if not name or len(name) > 100:
+        raise HTTPException(status_code=400, detail="Agent name must be 1 to 100 characters.")
+    try:
+        agent = database.add_agent(name)
+    except Exception as exc:
+        raise HTTPException(status_code=409, detail="That agent name already exists.") from exc
+    return {"agent": agent}
+
+
+@app.delete("/api/admin/agents/{agent_id}")
+def remove_agent(agent_id: int) -> dict:
+    if not database.delete_agent(agent_id):
+        raise HTTPException(status_code=404, detail="Agent not found.")
+    return {"status": "deleted", "history_retained": True}
+
+
+@app.get("/api/admin/invoices")
+def admin_invoices() -> dict:
+    return {"invoices": database.list_invoices()}
 
 
 @app.get("/api/excel/records")
@@ -201,7 +262,12 @@ def lookup_by_po(po_number: str) -> LookupResponse:
                 matched.append(item)
 
     if preferred:
-        matched.sort(key=lambda item: item.pdf_filename.casefold() != preferred.casefold())
+        matched.sort(key=lambda item: (
+            database.get_invoice(item.pdf_id) is None,
+            item.pdf_filename.casefold() != preferred.casefold(),
+        ))
+    else:
+        matched.sort(key=lambda item: database.get_invoice(item.pdf_id) is None)
     extracted = matched[0] if matched else None
     if not matched:
         warnings.append(f"No PDF found in ALB folder for PO '{po_clean}'.")
@@ -212,6 +278,7 @@ def lookup_by_po(po_number: str) -> LookupResponse:
         extracted=extracted,
         available_pdfs=matched,
         lookup_warnings=warnings,
+        saved_draft=database.get_invoice(extracted.pdf_id) if extracted else None,
     )
 
 
@@ -234,6 +301,7 @@ def upload_excel(req: UploadExcelRequest) -> dict:
         )
     uploaded_path.write_bytes(workbook_bytes)
     try:
+        database.save_document(uploaded_path.name, "excel", workbook_bytes)
         records_added, records_updated = merge_excel_records(ALB_EXCEL_PATH, uploaded_path)
     except Exception as exc:
         uploaded_path.unlink(missing_ok=True)
@@ -266,6 +334,7 @@ def upload_pdf(req: UploadPDFRequest) -> LookupResponse:
     if dest_path.exists():
         dest_path = UPLOADED_PDF_DIR / f"{dest_path.stem}-{datetime.now().strftime('%Y%m%d%H%M%S%f')}{dest_path.suffix}"
     dest_path.write_bytes(pdf_bytes)
+    database.save_document(dest_path.name, "pdf", pdf_bytes)
 
     try:
         extracted = _extract_and_register(dest_path)
@@ -273,14 +342,7 @@ def upload_pdf(req: UploadPDFRequest) -> LookupResponse:
         dest_path.unlink(missing_ok=True)
         raise HTTPException(status_code=422, detail=f"PDF extraction failed: {exc}") from exc
 
-    if req.replace_previous_uploads:
-        try:
-            _remove_previous_uploaded_pdfs(dest_path)
-        except HTTPException:
-            dest_path.unlink(missing_ok=True)
-            PDF_EXTRACTION_CACHE.pop(str(dest_path.resolve()), None)
-            PDF_REGISTRY.pop(extracted.pdf_id, None)
-            raise
+    # Keep uploaded source PDFs permanently in both the uploads folder and database archive.
 
     effective_po = (req.po_number or str(extracted.po_number.value or "")).strip()
     excel_rec = find_excel_record_by_po(ALB_EXCEL_PATH, effective_po) if effective_po else None
@@ -346,6 +408,15 @@ def submit_invoice(req: SubmitInvoiceRequest) -> SubmitInvoiceResponse:
     )
     ts = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
     assert payload is not None
+    database.save_invoice(
+        req.extracted.pdf_id, req.extracted.pdf_filename,
+        str(req.extracted.po_number.value or ""), req.agent_name,
+        {"extracted": req.extracted.model_dump(),
+         "excel_record": req.excel_record.model_dump() if req.excel_record else None,
+         "corrigo": req.corrigo.model_dump(), "confirmations": req.confirmations.model_dump(),
+         "repair_category_override": req.repair_category_override,
+         "validation": report.model_dump(), "corrigo_payload": payload.model_dump()},
+    )
 
     pdf_path = Path(req.extracted.pdf_path)
     summary_dict = {
@@ -392,6 +463,7 @@ def submit_invoice(req: SubmitInvoiceRequest) -> SubmitInvoiceResponse:
             pdf_filename=req.extracted.pdf_filename,
             timestamp=ts,
         )
+        database.set_invoice_status(req.extracted.pdf_id, str(sop_status.value if hasattr(sop_status, "value") else sop_status))
         return SubmitInvoiceResponse(
             submitted=False,
             sop_status=sop_status,
@@ -421,6 +493,7 @@ def submit_invoice(req: SubmitInvoiceRequest) -> SubmitInvoiceResponse:
             pdf_filename=req.extracted.pdf_filename,
             timestamp=ts,
         )
+        database.set_invoice_status(req.extracted.pdf_id, str(report.suggested_sop_status.value))
         return SubmitInvoiceResponse(
             submitted=False,
             sop_status=report.suggested_sop_status,
@@ -455,6 +528,7 @@ def submit_invoice(req: SubmitInvoiceRequest) -> SubmitInvoiceResponse:
         pdf_filename=req.extracted.pdf_filename,
         timestamp=ts,
     )
+    database.set_invoice_status(req.extracted.pdf_id, str(sop_status.value if hasattr(sop_status, "value") else sop_status))
 
     return SubmitInvoiceResponse(
         submitted=(sop_status == SOPStatus.SUBMITTED),

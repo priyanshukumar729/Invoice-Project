@@ -4,6 +4,7 @@ import LookupBar from "./components/LookupBar";
 import PdfViewerPane from "./components/PdfViewerPane";
 import CorrigoInvoiceModal from "./components/CorrigoInvoiceModal";
 import ExcelTrackerTab from "./components/ExcelTrackerTab";
+import AdminPage from "./components/AdminPage";
 import { fetchJson } from "./utils/invoiceHelpers";
 
 const DEFAULT_CORRIGO_CTX = {
@@ -24,7 +25,13 @@ const DEFAULT_CONFIRMATIONS = {
 };
 
 export default function App() {
-  const [activeTab, setActiveTab] = useState("workspace");
+  const [activeTab, setActiveTab] = useState(window.location.pathname === "/admin" ? "admin" : "workspace");
+  const [agentName, setAgentName] = useState(localStorage.getItem("invoice-agent-name") || "Invoice Agent");
+  const [saveState, setSaveState] = useState("Saved to database");
+  const handleAgentNameChange = useCallback((value) => {
+    setAgentName(value);
+    localStorage.setItem("invoice-agent-name", value);
+  }, []);
   const [poSearch, setPoSearch] = useState("");
   const [quickRecords, setQuickRecords] = useState([]);
   const [lookupWarnings, setLookupWarnings] = useState([]);
@@ -63,7 +70,7 @@ export default function App() {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
-            agent_name: "Invoice Agent",
+            agent_name: agentName,
             extracted: nextExtracted,
             excel_record: nextExcel,
             corrigo: nextCtx,
@@ -76,7 +83,7 @@ export default function App() {
         console.error("Validation error:", err);
       }
     },
-    []
+    [agentName]
   );
 
   useEffect(() => {
@@ -86,17 +93,47 @@ export default function App() {
     return () => clearTimeout(timer);
   }, [extracted, excelRecord, corrigoCtx, confirmations, repairCategoryOverride, runValidation]);
 
+  useEffect(() => {
+    if (!extracted?.pdf_id) return undefined;
+    setSaveState("Saving...");
+    const payload = { extracted, excel_record: excelRecord, corrigo: corrigoCtx,
+      confirmations, repair_category_override: repairCategoryOverride, agent_name: agentName };
+    const timer = setTimeout(async () => {
+      try {
+        await fetchJson("/api/invoices/autosave", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload),
+        });
+        setSaveState("Saved to database");
+      } catch (err) {
+        setSaveState(`Save failed: ${err.message}`);
+      }
+    }, 500);
+    const flushOnClose = () => {
+      const body = new Blob([JSON.stringify(payload)], { type: "application/json" });
+      if (navigator.sendBeacon) navigator.sendBeacon("/api/invoices/autosave", body);
+    };
+    window.addEventListener("pagehide", flushOnClose);
+    return () => { clearTimeout(timer); window.removeEventListener("pagehide", flushOnClose); };
+  }, [extracted, excelRecord, corrigoCtx, confirmations, repairCategoryOverride, agentName]);
+
   const applyLookupResponse = (data) => {
-    setExcelRecord(data.excel_record);
-    setExtracted(data.extracted);
+    const draft = data.saved_draft || {};
+    setExcelRecord(draft.excel_record || data.excel_record);
+    setExtracted(draft.extracted || data.extracted);
     setLookupWarnings(data.lookup_warnings || []);
     setShowPdf(false);
     setCurrentPage(1);
     setActiveBboxField(null);
-    setConfirmations(DEFAULT_CONFIRMATIONS);
+    setConfirmations(draft.confirmations || DEFAULT_CONFIRMATIONS);
     setSubmitResultMessage("");
-    setCorrigoCtx({ ...DEFAULT_CORRIGO_CTX });
-    setRepairCategoryOverride(data.excel_record?.repair_category || "");
+    setCorrigoCtx(draft.corrigo || { ...DEFAULT_CORRIGO_CTX });
+    setRepairCategoryOverride(draft.repair_category_override ?? data.excel_record?.repair_category ?? "");
+    if (draft.agent_name) {
+      setAgentName(draft.agent_name);
+      localStorage.setItem("invoice-agent-name", draft.agent_name);
+    }
   };
 
   const handleLookupPO = useCallback(async (po) => {
@@ -239,7 +276,7 @@ export default function App() {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          agent_name: "Invoice Agent",
+          agent_name: agentName,
           extracted,
           excel_record: excelRecord,
           corrigo: corrigoCtx,
@@ -263,11 +300,17 @@ export default function App() {
         activeTab={activeTab}
         onSwitchTab={(tab) => {
           setActiveTab(tab);
+          const target = tab === "admin" ? "/admin" : "/";
+          if (window.location.pathname !== target) window.history.pushState({}, "", target);
           if (tab === "tracker") loadExcelRecords();
         }}
+        agentName={agentName}
+        onAgentNameChange={handleAgentNameChange}
       />
 
-      {activeTab === "workspace" ? (
+      {activeTab === "admin" ? (
+        <AdminPage />
+      ) : activeTab === "workspace" ? (
         <main className="workspace">
           <section className="workspace-intro">
             <div>
@@ -320,6 +363,7 @@ export default function App() {
               </div>
             </section>
           )}
+          {extracted && <div className="save-status" role="status">{saveState}</div>}
         </main>
       ) : (
         <ExcelTrackerTab

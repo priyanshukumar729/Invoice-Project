@@ -2,11 +2,13 @@
 
 Full-stack **FastAPI + PyMuPDF + OpenPyXL + React.js (Vite)** application for automating the Corrigo invoice workflow:
 
-- **PDF Upload & ALB Folder Lookup**: Upload a batch of multiple PDFs, then search by PO to open the matching invoice directly. A new upload batch replaces the previously uploaded PDFs; the source PDF viewer remains optional.
+- **PDF Upload & ALB Folder Lookup**: Upload multiple PDFs, then search by PO to open a matching invoice. Previously uploaded PDFs remain archived; the source PDF viewer is optional.
 - **Automated Extraction & Source Highlighting**: Uses PyMuPDF to extract invoice metadata, labor entries, material entries, charges, tax, and total with confidence scores and bounding boxes highlighted on the optional PDF viewer.
 - **ALB CSV/Excel Upload & Reconciliation**: Upload a `.csv` or `.xlsx` file with PO and `Repair Category` columns. Rows merge by PO into `data/alb_tracker.xlsx`; matching PO rows update while unmatched rows are preserved.
 - Supports ALB CSV headers such as `PO #`, `JOB #`, `INVOICE #`, and `AMOUNT`; Repair Category values including `PM`, `REPLACED`, and `REPAIRED` are preserved.
-- **Persistent Local Uploads**: The current uploaded PDF batch and original Excel workbooks are stored under `data/uploads/`.
+- **Persistent Local Uploads**: Uploaded PDFs and original Excel workbooks remain stored under `data/uploads/` and in the SQLite archive.
+- **SQLite Invoice History**: Uploaded PDF/Excel source files and the full invoice form state are saved in `data/invoice_history.sqlite3`; invoice edits autosave and drafts can be reopened by PO.
+- **Agent Admin**: Open `/admin` to add/remove agent names and review saved invoice activity. Removing an agent keeps their existing invoice history.
 - **12 SOP Validation Rules & Auto-Corrections**: Enforces hard blocks, confirmation prompts, and automatic fixes (`Technician Count = 1`, `Refrigerant = NO`, preserving `Work Description` on `Create`).
 - **Controlled Corrigo Pre-Fill, Dual Upload & Excel Audit Logging**: Prepares the Corrigo payload, handles simulated dual-location PDF uploads (`Invoicing` & `Service Chat`) with retries, and writes SOP statuses, invoice links, agent name, and timestamps back to Excel.
 
@@ -17,6 +19,7 @@ python run_app.py
 ```
 
 Open `http://127.0.0.1:8000` in your browser (serves the built React app from `frontend/dist/`).
+Open `http://127.0.0.1:8000/admin` to manage agents and review saved invoices.
 
 ### Frontend Development (React + Vite)
 
