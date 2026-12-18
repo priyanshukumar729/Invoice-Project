@@ -48,4 +48,7 @@ if __name__ == "__main__":
 
     # .env is loaded by the backend import above. On the Hostinger VPS set PORT=8010.
     # Port 5000 is the HRMS Python API and port 8000 is the HRMS Node API.
-    serve(app, host="0.0.0.0", port=int(os.environ.get("PORT", "8000")), threads=8)
+    port = int(os.environ.get("PORT", "8000"))
+    print(f"Invoice app is running. Open http://127.0.0.1:{port}", flush=True)
+    print("This window stays open while the app is running. Press Ctrl+C to stop it.", flush=True)
+    serve(app, host="0.0.0.0", port=port, threads=8)

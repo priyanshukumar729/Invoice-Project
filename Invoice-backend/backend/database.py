@@ -38,6 +38,7 @@ def connect():
         user=os.getenv("MYSQL_USER", "root"), password=os.getenv("MYSQL_PASSWORD", ""),
         database=os.getenv("MYSQL_DATABASE", "invoice_automation"), charset="utf8mb4",
         autocommit=False, cursorclass=pymysql.cursors.DictCursor,
+        connect_timeout=8, read_timeout=30, write_timeout=30,
     )
 
 
