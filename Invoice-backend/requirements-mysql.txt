@@ -1,2 +1,4 @@
 # Install alongside the project's existing Python dependencies.
 PyMySQL>=1.1,<2
+a2wsgi==1.10.10
+waitress==3.0.2

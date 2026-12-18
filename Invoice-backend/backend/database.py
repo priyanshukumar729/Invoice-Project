@@ -32,7 +32,7 @@ def connect():
     try:
         import pymysql
     except ImportError as exc:
-        raise RuntimeError("PyMySQL is required. Install Invoice-backend/requirements-mysql.txt") from exc
+        raise RuntimeError("PyMySQL is required. Install requirements.txt") from exc
     return pymysql.connect(
         host=os.getenv("MYSQL_HOST", "127.0.0.1"), port=int(os.getenv("MYSQL_PORT", "3306")),
         user=os.getenv("MYSQL_USER", "root"), password=os.getenv("MYSQL_PASSWORD", ""),
