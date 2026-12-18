@@ -177,7 +177,7 @@ export default function CorrigoInvoiceModal({
       {/* Group 1: 2-Column Corrigo Metadata */}
       {!extracted ? (
         <div className="muted-small" style={{ padding: "10px 0 16px" }}>
-          Upload a PDF or lookup an ALB PO to populate invoice fields.
+          Upload an invoice PDF or enter a PO number for an uploaded invoice to populate the fields.
         </div>
       ) : (
         <>

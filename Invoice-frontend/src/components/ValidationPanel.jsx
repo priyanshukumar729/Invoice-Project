@@ -26,7 +26,7 @@ export default function ValidationPanel({
           <div className="val-item val-block">
             <div>
               <strong>Required PDF Missing</strong>
-              <p>No PDF found for this PO in the ALB folder. Upload a PDF or verify the PO number.</p>
+              <p>No uploaded PDF found for this PO. Upload the invoice PDF in the app or verify the PO number.</p>
             </div>
           </div>
         </div>

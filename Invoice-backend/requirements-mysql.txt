@@ -1,0 +1,2 @@
+# Install alongside the project's existing Python dependencies.
+PyMySQL>=1.1,<2

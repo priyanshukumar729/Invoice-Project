@@ -16,6 +16,7 @@ from pydantic import BaseModel, Field
 
 from .corrigo_service import execute_corrigo_transfer, upload_pdf_with_retry
 from . import database
+from .mysql_connection import check_mysql
 from .excel_service import (
     find_excel_record_by_po,
     list_excel_records,
@@ -163,6 +164,12 @@ def health() -> dict[str, str]:
     return {"status": "ok", "excel_path": str(ALB_EXCEL_PATH), "alb_pdf_dir": str(ALB_PDF_DIR)}
 
 
+@app.get("/api/admin/mysql")
+def mysql_status() -> dict:
+    """Check configured MySQL connectivity without changing stored data."""
+    return check_mysql()
+
+
 @app.get("/admin", include_in_schema=False)
 def admin_refresh_redirect() -> RedirectResponse:
     return RedirectResponse(url="/", status_code=302)
@@ -266,17 +273,18 @@ def lookup_by_po(po_number: str) -> LookupResponse:
     matched: list[ExtractedInvoiceData] = []
     warnings: list[str] = []
     target = po_clean.casefold()
-    for folder in (ALB_PDF_DIR, UPLOADED_PDF_DIR):
-        for pdf_path in sorted(folder.glob("*.pdf")):
-            try:
-                item = _extract_and_register(pdf_path)
-            except Exception as exc:
-                warnings.append(f"Could not read PDF '{pdf_path.name}': {exc}")
-                continue
-            filename_match = target in pdf_path.stem.casefold()
-            extracted_po = str(item.po_number.value or "").strip().casefold()
-            if filename_match or extracted_po == target:
-                matched.append(item)
+    # PO search uses PDFs uploaded through the application. ALB/sample folders
+    # are intentionally excluded so agents never need developer-managed files.
+    for pdf_path in sorted(UPLOADED_PDF_DIR.glob("*.pdf")):
+        try:
+            item = _extract_and_register(pdf_path)
+        except Exception as exc:
+            warnings.append(f"Could not read uploaded PDF '{pdf_path.name}': {exc}")
+            continue
+        filename_match = target in pdf_path.stem.casefold()
+        extracted_po = str(item.po_number.value or "").strip().casefold()
+        if filename_match or extracted_po == target:
+            matched.append(item)
 
     if preferred:
         matched.sort(key=lambda item: (
@@ -287,7 +295,7 @@ def lookup_by_po(po_number: str) -> LookupResponse:
         matched.sort(key=lambda item: database.get_invoice(item.pdf_id) is None)
     extracted = matched[0] if matched else None
     if not matched:
-        warnings.append(f"No PDF found in ALB folder for PO '{po_clean}'.")
+        warnings.append(f"No uploaded PDF found for PO '{po_clean}'. Upload the invoice PDF in the app or check the PO number.")
 
     return LookupResponse(
         po_number=po_clean,

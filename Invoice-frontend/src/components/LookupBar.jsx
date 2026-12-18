@@ -1,4 +1,5 @@
 import React, { useState } from "react";
+import { fetchJson } from "../utils/invoiceHelpers";
 
 export default function LookupBar({
   poSearch,
@@ -17,6 +18,29 @@ export default function LookupBar({
   const [selectedPdfFiles, setSelectedPdfFiles] = useState([]);
   const [selectedExcelFile, setSelectedExcelFile] = useState(null);
   const [fileSelectionWarning, setFileSelectionWarning] = useState("");
+  const [deletePos, setDeletePos] = useState("");
+  const [deleteMessage, setDeleteMessage] = useState("");
+  const [deleting, setDeleting] = useState(false);
+
+  const deletePoHistory = async () => {
+    const poNumbers = [...new Set(deletePos.split(/[\s,;]+/).map((po) => po.trim()).filter(Boolean))];
+    if (!poNumbers.length || deleting) return;
+    setDeleting(true);
+    setDeleteMessage("");
+    try {
+      const result = await fetchJson("/api/admin/invoices/delete-bulk", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ po_numbers: poNumbers }),
+      });
+      setDeleteMessage(`${result.deleted.length} of ${result.requested} PO numbers deleted.${result.missing.length ? ` Not found: ${result.missing.map((item) => item.po_number).join(", ")}` : ""}`);
+      setDeletePos("");
+    } catch (err) {
+      setDeleteMessage(err.message);
+    } finally {
+      setDeleting(false);
+    }
+  };
 
   const handleDrop = (e) => {
     e.preventDefault();
@@ -148,6 +172,20 @@ export default function LookupBar({
               Previous invoice found for PO {duplicatePo.po_number} ({duplicatePo.updated_at}).
             </div>
           )}
+        </div>
+        <div className="po-delete-side-card">
+          <label htmlFor="front-delete-pos">Delete PO data</label>
+          <textarea
+            id="front-delete-pos"
+            value={deletePos}
+            onChange={(event) => setDeletePos(event.target.value)}
+            placeholder="Paste PO numbers (one per line, comma, or space)"
+            rows={2}
+          />
+          <button type="button" className="btn btn-danger" onClick={deletePoHistory} disabled={deleting || !deletePos.trim()}>
+            {deleting ? "Deleting..." : "Delete"}
+          </button>
+          {deleteMessage && <div className="inline-delete-message" role="status">{deleteMessage}</div>}
         </div>
       </div>
 

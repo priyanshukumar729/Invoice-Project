@@ -25,7 +25,7 @@ const DEFAULT_CONFIRMATIONS = {
 };
 
 export default function App() {
-  const [activeTab, setActiveTab] = useState(window.location.pathname === "/admin" ? "admin" : "workspace");
+  const [activeTab, setActiveTab] = useState("workspace");
   const agentName = "Universal Agent";
   const [saveState, setSaveState] = useState("Saved to database");
   const [poSearch, setPoSearch] = useState("");
