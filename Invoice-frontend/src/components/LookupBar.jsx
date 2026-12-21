@@ -141,7 +141,7 @@ export default function LookupBar({
         <div className="po-search-card">
           <div className="po-search-heading">
             <label htmlFor="poSearchInput">PO #</label>
-            {duplicatePo && <strong className="duplicate-po-badge">Duplicate PO #</strong>}
+            {duplicatePo && <strong className="duplicate-po-badge" role="status">Duplicate</strong>}
           </div>
           <div className="po-input-row">
             <input
@@ -166,11 +166,6 @@ export default function LookupBar({
             <button type="button" className="source-pdf-toggle" onClick={onTogglePdf}>
               {showPdf ? "Hide Source PDF" : "Show Source PDF"}
             </button>
-          )}
-          {duplicatePo && (
-            <div className="duplicate-po-inline" role="alert">
-              Previous invoice found for PO {duplicatePo.po_number} ({duplicatePo.updated_at}).
-            </div>
           )}
         </div>
         <div className="po-delete-side-card">

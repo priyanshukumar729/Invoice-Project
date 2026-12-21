@@ -21,8 +21,6 @@ python -m pip install -r requirements.txt
 python app.py
 ```
 
-`python run_app.py` starts the same server.
-
 ### Hostinger, same PM2 service as HRMS python-backend
 
 The VPS already uses port 5000 for the HRMS Python API and port 8000 for the HRMS Node API. This app listens on `PORT` from `.env`. Set `PORT=8010` on that server.

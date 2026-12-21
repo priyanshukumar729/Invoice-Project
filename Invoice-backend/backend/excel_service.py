@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import csv
+import re
 from datetime import datetime
 from pathlib import Path
 from typing import Optional
@@ -15,11 +16,19 @@ from .models import ALBExcelRecord, SOPStatus
 HEADER_MAP = {
     "po number": "po_number",
     "po #": "po_number",
+    "po no": "po_number",
+    "po no.": "po_number",
     "po": "po_number",
+    "purchase order": "po_number",
+    "purchase order number": "po_number",
+    "purchase order #": "po_number",
     "job #": "work_order_number",
+    "job number": "work_order_number",
     "work order number": "work_order_number",
     "invoice number": "invoice_number",
     "invoice #": "invoice_number",
+    "invoice no": "invoice_number",
+    "invoice no.": "invoice_number",
     "repair category": "repair_category",
     "invoice amount": "invoice_amount",
     "amount": "invoice_amount",
@@ -57,6 +66,14 @@ STATUS_FILLS = {
 }
 
 
+def _normalize_header(value: object) -> str:
+    """Normalize header spacing so names map consistently regardless of column position."""
+    header = str(value).replace("\u00a0", " ").strip().casefold()
+    header = re.sub(r"[_\s]+", " ", header)
+    header = re.sub(r"\s*#\s*", " #", header)
+    return header.strip()
+
+
 def _to_float(val) -> Optional[float]:
     if val is None or val == "":
         return None
@@ -72,7 +89,7 @@ def _get_col_indices(ws) -> dict[str, int]:
         raw = ws.cell(row=1, column=col_idx).value
         if raw is None:
             continue
-        key = HEADER_MAP.get(str(raw).strip().lower())
+        key = HEADER_MAP.get(_normalize_header(raw))
         if key:
             col_indices[key] = col_idx
     return col_indices
@@ -81,17 +98,23 @@ def _get_col_indices(ws) -> dict[str, int]:
 def _read_csv_records(uploaded_path: Path, encoding: str) -> tuple[list[str], list[dict]]:
     with uploaded_path.open("r", encoding=encoding, newline="") as source_file:
         reader = csv.DictReader(source_file)
-        source_cols = {}
+        recognized_cols = {}
         for header in reader.fieldnames or []:
             if header:
-                field = HEADER_MAP.get(header.strip().lower())
+                field = HEADER_MAP.get(_normalize_header(header))
                 if field:
-                    source_cols[field] = header
+                    recognized_cols[field] = header
 
-        if "po_number" not in source_cols:
+        if "po_number" not in recognized_cols:
             raise ValueError("The uploaded CSV must contain a PO Number or PO # column.")
-        if "repair_category" not in source_cols:
+        if "repair_category" not in recognized_cols:
             raise ValueError("The uploaded CSV must contain a Repair Category column.")
+
+        # The uploaded ALB file contributes only the PO-to-Repair-Category mapping.
+        source_cols = {
+            field: recognized_cols[field]
+            for field in ("po_number", "repair_category")
+        }
 
         imported_rows = [
             {
@@ -111,10 +134,13 @@ def list_excel_records(excel_path: Path) -> list[ALBExcelRecord]:
     wb = openpyxl.load_workbook(excel_path, data_only=True)
     ws = wb.active
     cols = _get_col_indices(ws)
+    if "po_number" not in cols:
+        wb.close()
+        raise ValueError("The tracker must contain a PO Number, PO #, or Purchase Order header in the first row.")
     records: list[ALBExcelRecord] = []
 
     for row_idx in range(2, ws.max_row + 1):
-        po_val = ws.cell(row=row_idx, column=cols.get("po_number", 1)).value
+        po_val = ws.cell(row=row_idx, column=cols["po_number"]).value
         if po_val is None or str(po_val).strip() == "":
             continue
 
@@ -160,26 +186,35 @@ def merge_excel_records(excel_path: Path, uploaded_path: Path) -> tuple[int, int
     elif uploaded_path.suffix.lower() == ".xlsx":
         source_wb = openpyxl.load_workbook(uploaded_path, data_only=True)
         try:
-            source_ws = source_wb.active
-            source_cols = _get_col_indices(source_ws)
-            if "po_number" not in source_cols:
+            source_cols_by_sheet = [(ws, _get_col_indices(ws)) for ws in source_wb.worksheets]
+            usable_sheets = [
+                (ws, cols) for ws, cols in source_cols_by_sheet
+                if "po_number" in cols and "repair_category" in cols
+            ]
+            if not any("po_number" in cols for _, cols in source_cols_by_sheet):
                 raise ValueError("The uploaded Excel must contain a 'PO Number' column.")
-            if "repair_category" not in source_cols:
+            if not usable_sheets:
                 raise ValueError("The uploaded Excel must contain a 'Repair Category' column.")
 
             imported_rows = []
-            for row_idx in range(2, source_ws.max_row + 1):
-                values = {
-                    key: source_ws.cell(row=row_idx, column=col_idx).value
-                    for key, col_idx in source_cols.items()
+            # Resolve each field from its exact normalized header on every sheet,
+            # so moving REPAIR CATEGORY to any column does not change the mapping.
+            for source_ws, recognized_cols in usable_sheets:
+                source_cols = {
+                    field: recognized_cols[field]
+                    for field in ("po_number", "repair_category")
                 }
-                po_value = values.get("po_number")
-                if po_value is None or not str(po_value).strip():
-                    continue
-                imported_rows.append(values)
+                for row_idx in range(2, source_ws.max_row + 1):
+                    values = {
+                        key: source_ws.cell(row=row_idx, column=col_idx).value
+                        for key, col_idx in source_cols.items()
+                    }
+                    po_value = values.get("po_number")
+                    if po_value is not None and str(po_value).strip():
+                        imported_rows.append(values)
         finally:
             source_wb.close()
-        source_fields = list(source_cols)
+        source_fields = ["po_number", "repair_category"]
     else:
         raise ValueError("The uploaded file must be a .csv or .xlsx workbook.")
 
@@ -246,6 +281,31 @@ def find_excel_record_by_po(excel_path: Path, po_number: str) -> Optional[ALBExc
         if rec.po_number.strip().lower() == target:
             return rec
     return None
+
+
+def delete_excel_records_by_po(excel_path: Path, po_number: str) -> int:
+    """Delete matching PO rows from every worksheet in the tracker workbook."""
+    target = po_number.strip().casefold()
+    if not target or not excel_path.exists():
+        return 0
+    wb = openpyxl.load_workbook(excel_path)
+    deleted = 0
+    try:
+        for ws in wb.worksheets:
+            cols = _get_col_indices(ws)
+            po_col = cols.get("po_number")
+            if not po_col:
+                continue
+            for row_idx in range(ws.max_row, 1, -1):
+                value = ws.cell(row=row_idx, column=po_col).value
+                if value is not None and str(value).strip().casefold() == target:
+                    ws.delete_rows(row_idx, 1)
+                    deleted += 1
+        if deleted:
+            wb.save(excel_path)
+        return deleted
+    finally:
+        wb.close()
 
 
 def update_excel_record(

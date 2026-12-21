@@ -18,6 +18,7 @@ from .corrigo_service import execute_corrigo_transfer, upload_pdf_with_retry
 from . import database
 from .mysql_connection import check_mysql
 from .excel_service import (
+    delete_excel_records_by_po,
     find_excel_record_by_po,
     list_excel_records,
     merge_excel_records,
@@ -206,9 +207,10 @@ def delete_invoice_history(req: DeleteInvoiceRequest) -> dict:
     if not po_number:
         raise HTTPException(status_code=400, detail="PO number is required.")
     deleted = database.delete_invoices_by_po(po_number)
-    if not deleted:
+    excel_deleted = delete_excel_records_by_po(ALB_EXCEL_PATH, po_number)
+    if not deleted and not excel_deleted:
         raise HTTPException(status_code=404, detail=f"No saved invoice history found for PO '{po_number}'.")
-    return {"po_number": po_number, "deleted": deleted}
+    return {"po_number": po_number, "deleted": deleted, "excel_rows_deleted": excel_deleted}
 
 
 @app.post("/api/admin/invoices/delete-bulk")
@@ -221,7 +223,9 @@ def delete_invoice_history_bulk(req: BulkDeleteInvoicesRequest) -> dict:
     deleted, missing = [], []
     for po in po_numbers:
         count = database.delete_invoices_by_po(po)
-        (deleted if count else missing).append({"po_number": po, "deleted": count})
+        excel_count = delete_excel_records_by_po(ALB_EXCEL_PATH, po)
+        item = {"po_number": po, "deleted": count, "excel_rows_deleted": excel_count}
+        (deleted if count or excel_count else missing).append(item)
     return {"requested": len(po_numbers), "deleted": deleted, "missing": missing}
 
 
@@ -265,11 +269,15 @@ def lookup_by_po(po_number: str) -> LookupResponse:
     po_clean = po_number.strip()
     if not po_clean:
         raise HTTPException(status_code=400, detail="PO number is required.")
+    if database.is_po_deleted(po_clean):
+        return LookupResponse(
+            po_number=po_clean,
+            lookup_warnings=[f"PO '{po_clean}' not found. This PO was deleted."],
+        )
     prior_po_open = database.find_prior_po_open(po_clean)
     database.record_po_opened(po_clean)
 
     excel_rec = find_excel_record_by_po(ALB_EXCEL_PATH, po_clean)
-    preferred = excel_rec.pdf_filename if excel_rec else None
     matched: list[ExtractedInvoiceData] = []
     warnings: list[str] = []
     target = po_clean.casefold()
@@ -286,13 +294,12 @@ def lookup_by_po(po_number: str) -> LookupResponse:
         if filename_match or extracted_po == target:
             matched.append(item)
 
-    if preferred:
-        matched.sort(key=lambda item: (
-            database.get_invoice(item.pdf_id) is None,
-            item.pdf_filename.casefold() != preferred.casefold(),
-        ))
-    else:
-        matched.sort(key=lambda item: database.get_invoice(item.pdf_id) is None)
+    # For a repeated PO, open the newest matching PDF first. A saved draft for
+    # an older PDF must not replace the data from a newly uploaded invoice.
+    matched.sort(
+        key=lambda item: (Path(item.pdf_path).stat().st_mtime, item.pdf_filename.casefold()),
+        reverse=True,
+    )
     extracted = matched[0] if matched else None
     if not matched:
         warnings.append(f"No uploaded PDF found for PO '{po_clean}'. Upload the invoice PDF in the app or check the PO number.")

@@ -118,7 +118,8 @@ export default function App() {
   const applyLookupResponse = (data) => {
     setDuplicatePo(data.duplicate_po ? { ...data.duplicate_po, po_number: data.po_number } : null);
     const draft = data.saved_draft || {};
-    setExcelRecord(draft.excel_record || data.excel_record);
+    const currentExcelRecord = data.excel_record || draft.excel_record || null;
+    setExcelRecord(currentExcelRecord);
     setExtracted(draft.extracted || data.extracted);
     setLookupWarnings(data.lookup_warnings || []);
     setShowPdf(false);
@@ -127,7 +128,9 @@ export default function App() {
     setConfirmations(draft.confirmations || DEFAULT_CONFIRMATIONS);
     setSubmitResultMessage("");
     setCorrigoCtx(draft.corrigo || { ...DEFAULT_CORRIGO_CTX });
-    setRepairCategoryOverride(draft.repair_category_override ?? data.excel_record?.repair_category ?? "");
+    setRepairCategoryOverride(
+      data.excel_record?.repair_category ?? draft.repair_category_override ?? currentExcelRecord?.repair_category ?? ""
+    );
   };
 
   const handleLookupPO = useCallback(async (po) => {
@@ -333,7 +336,6 @@ export default function App() {
                 <CorrigoInvoiceModal
                   extracted={extracted}
                   excelRecord={excelRecord}
-                  duplicatePo={duplicatePo}
                   validation={validation}
                   poSearch={poSearch}
                   repairCategoryOverride={repairCategoryOverride}

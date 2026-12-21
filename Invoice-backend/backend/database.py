@@ -109,6 +109,19 @@ def find_prior_po_open(po_number: str) -> dict[str, Any] | None:
         return _execute(db, "SELECT po_number,opened_at FROM po_open_events WHERE LOWER(po_number)=LOWER(?) ORDER BY id ASC LIMIT 1", (po_number.strip(),)).fetchone()
 
 
+def is_po_deleted(po_number: str) -> bool:
+    po = po_number.strip()
+    if not po:
+        return False
+    with _transaction() as db:
+        row = _execute(
+            db,
+            "SELECT 1 FROM deleted_pos WHERE LOWER(TRIM(po_number))=LOWER(?) LIMIT 1",
+            (po,),
+        ).fetchone()
+    return row is not None
+
+
 def record_po_opened(po_number: str) -> None:
     po=po_number.strip()
     if not po: return

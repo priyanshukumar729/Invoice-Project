@@ -334,6 +334,31 @@ def _clean_solis_description(raw_text: str) -> str:
     return re.sub(r"\n{2,}", "\n", text).strip()
 
 
+def _bold_text_in_region(doc: fitz.Document, bbox: Optional[BoundingBox]) -> str:
+    """Return bold PDF spans inside a Description region, preserving line order."""
+    if bbox is None:
+        return ""
+    page_idx = bbox.page - 1
+    if page_idx < 0 or page_idx >= len(doc):
+        return ""
+    page = doc[page_idx]
+    rect = fitz.Rect(bbox.x0, bbox.y0, bbox.x1, bbox.y1)
+    rows: list[tuple[float, float, str]] = []
+    for block in page.get_text("dict")["blocks"]:
+        for line in block.get("lines", []):
+            for span in line.get("spans", []):
+                if not (int(span.get("flags", 0)) & 16):
+                    continue
+                span_rect = fitz.Rect(span["bbox"])
+                if not rect.intersects(span_rect):
+                    continue
+                value = _normalize_pdf_text(span.get("text", ""))
+                if value:
+                    rows.append((span_rect.y0, span_rect.x0, value))
+    rows.sort(key=lambda item: (round(item[0], 1), item[1]))
+    return "\n".join(value for _, _, value in rows)
+
+
 def _parse_solis_blocks(doc: fitz.Document) -> dict:
     """
     Layout-aware block parser for Solis / Albertsons multi-line PDFs.
@@ -496,6 +521,9 @@ def _parse_solis_blocks(doc: fitz.Document) -> dict:
                 )
 
             final_work_desc = comp_clean or job_issue_clean
+            bold_desc = _bold_text_in_region(doc, desc_bbox)
+            if bold_desc:
+                final_work_desc = _clean_solis_description(bold_desc)
 
             if final_work_desc:
                 result["work_description"] = ExtractedField(
@@ -678,6 +706,18 @@ def extract_invoice_from_pdf(pdf_path: Path, pdf_id: Optional[str] = None) -> Ex
                         )
                     break
 
+        # Apply bold-only extraction to every Work Description source, including
+        # the generic labeled-field fallback above.
+        if work_desc_field.value:
+            bold_value = _bold_text_in_region(doc, work_desc_field.bbox)
+            work_desc_field = ExtractedField(
+                value=_clean_solis_description(bold_value),
+                confidence=work_desc_field.confidence if bold_value else 0.0,
+                bbox=work_desc_field.bbox,
+                source_text=work_desc_field.source_text,
+                note=work_desc_field.note if bold_value else "No bold text detected in the PDF Description region.",
+            )
+
         # Unified table fallback (Solis blocks OR single-table LINE ITEMS / ITEMS / DESCRIPTION)
         raw_unified = solis["unified_rows"] or _parse_section_lines(
             doc,
@@ -733,6 +773,21 @@ def extract_invoice_from_pdf(pdf_path: Path, pdf_id: Optional[str] = None) -> Ex
                     material_entries.append(
                         MaterialEntry(description=d, quantity=q, rate=r, amount=a, confidence=0.94, bbox=bb)
                     )
+
+        # QTY/RATE table descriptions: keep only rows whose PDF text is bold.
+        # This is deliberately limited to line-item descriptions; completion
+        # notes and the other invoice fields retain their existing behavior.
+        def bold_line_item(entry):
+            bold_text = _bold_text_in_region(doc, entry.bbox)
+            if not bold_text:
+                return None
+            entry.description = _clean_solis_description(bold_text)
+            return entry
+
+        labor_entries = [entry for item in labor_entries if (entry := bold_line_item(item)) is not None]
+        material_entries = [entry for item in material_entries if (entry := bold_line_item(item)) is not None]
+        misc_entries = [entry for item in misc_entries if (entry := bold_line_item(item)) is not None]
+        services_entries = [entry for item in services_entries if (entry := bold_line_item(item)) is not None]
 
         labor_sum = round(sum(e.amount for e in labor_entries), 2)
         if labor_entries:
